@@ -1,14 +1,16 @@
 package it.marcodev.models;
 
-import java.util.UUID;
-
 public class Player {
-    private String username;
-    private String uuid;
+    private final String username;
+    private final String uuid;
 
-    public Player(String username) {
+    public Player(String username, String uuid) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Invalid username");
+        }
+
         this.username = username;
-        this.uuid = UUID.randomUUID().toString();
+        this.uuid = uuid;
     }
 
     public String getUsername() {
