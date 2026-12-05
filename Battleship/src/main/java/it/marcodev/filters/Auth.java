@@ -11,7 +11,7 @@ import jakarta.ws.rs.ext.Provider;
 import java.io.IOException;
 
 @Provider
-public class AuthenticationFilter implements ContainerRequestFilter {
+public class Auth implements ContainerRequestFilter {
 
     private final PlayerService playerService = PlayerService.getInstance();
 
@@ -50,6 +50,13 @@ public class AuthenticationFilter implements ContainerRequestFilter {
                             .type(MediaType.TEXT_PLAIN)
                             .build()
             );
+            return;
         }
+
+        requestContext.setProperty("authenticatedPlayer", player);
+    }
+
+    public static Player check(ContainerRequestContext requestContext) {
+        return (Player) requestContext.getProperty("authenticatedPlayer");
     }
 }

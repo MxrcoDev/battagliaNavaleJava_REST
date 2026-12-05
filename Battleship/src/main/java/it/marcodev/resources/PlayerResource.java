@@ -19,8 +19,7 @@ public class PlayerResource {
         Player newPlayer = playerService.createPlayer(request.getUsername());
 
         return Response.status(Response.Status.CREATED)
-                .entity(newPlayer)
-                .build();
+                .entity(newPlayer).build();
     }
 
     @GET

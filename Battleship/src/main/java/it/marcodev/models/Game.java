@@ -1,6 +1,8 @@
 package it.marcodev.models;
 
 import it.marcodev.enums.GameStatus;
+import it.marcodev.enums.GameResult;
+
 import java.time.LocalDateTime;
 
 public class Game {
@@ -17,22 +19,25 @@ public class Game {
         this.timestamp = LocalDateTime.now();
     }
 
-    public synchronized void join(Player p2) {
+    public synchronized GameResult join(Player p2) {
 
         if (p2 == null) {
-            throw new IllegalArgumentException("Invalid player");
+            return GameResult.INVALID_PLAYER;
         }
 
-        if (p1.getUuid().equals(p2.getUuid())) {
-            throw new IllegalArgumentException("Player already in game");
+        if (p2.getCurrentGameId() != 0) {
+            return GameResult.PLAYER_ALREADY_IN_GAME;
         }
 
         if (this.p2 != null || this.status != GameStatus.WAITING) {
-            throw new IllegalStateException("Game " + id + " is not available");
+            return GameResult.GAME_FULL;
         }
 
         this.p2 = p2;
+        p2.setCurrentGame(getId());
         this.status = GameStatus.READY;
+
+        return GameResult.SUCCESS;
     }
 
     public int getId() {

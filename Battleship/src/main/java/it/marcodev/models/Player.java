@@ -3,6 +3,7 @@ package it.marcodev.models;
 public class Player {
     private final String username;
     private final String uuid;
+    private int currentGameId = 0;
 
     public Player(String username, String uuid) {
         if (username == null || username.isBlank()) {
@@ -20,4 +21,8 @@ public class Player {
     public String getUuid() {
         return uuid;
     }
+
+    public int getCurrentGameId() { return currentGameId; }
+
+    public void setCurrentGame(int currentGameId) { this.currentGameId = currentGameId; }
 }
