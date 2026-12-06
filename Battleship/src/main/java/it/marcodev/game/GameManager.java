@@ -1,4 +1,4 @@
-package it.marcodev.services;
+package it.marcodev.game;
 
 import it.marcodev.filters.BoardValidation;
 
