@@ -25,6 +25,10 @@ public class Game {
             return GameResult.INVALID_PLAYER;
         }
 
+        if (p1.getUuid().equals(p2.getUuid())) {
+            return GameResult.INVALID_PLAYER;
+        }
+
         if (p2.getCurrentGameId() != 0) {
             return GameResult.PLAYER_ALREADY_IN_GAME;
         }

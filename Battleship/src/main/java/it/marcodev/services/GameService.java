@@ -1,5 +1,6 @@
 package it.marcodev.services;
 
+import it.marcodev.dto.GetGamesResponse;
 import it.marcodev.enums.GameResult;
 import it.marcodev.models.Game;
 import it.marcodev.models.Player;
@@ -11,7 +12,7 @@ public class GameService {
 
     private static final GameService INSTANCE = new GameService();
     private int currentId = 0;
-    private ConcurrentHashMap<Integer, Game> games = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Integer, Game> games = new ConcurrentHashMap<>();
 
     public static GameService getInstance() {
         return INSTANCE;
@@ -46,8 +47,23 @@ public class GameService {
         return false;
     }
 
-    public ArrayList<Game> getGames() {
-        return new ArrayList<Game>(games.values());
+    public synchronized ArrayList<GetGamesResponse> getGames() {
+        ArrayList<GetGamesResponse> gamesResponses = new ArrayList<>();
+        for(Game g : games.values()) {
+            gamesResponses.add(toDTO(g));
+        }
+
+        return gamesResponses;
+    }
+
+    public GetGamesResponse toDTO(Game game) {
+        GetGamesResponse response = new GetGamesResponse();
+        response.setId(game.getId());
+        response.setStatus(game.getStatus());
+        response.setTimestamp(game.getTimestamp());
+        response.setPlayers(game.getP1(), game.getP2());
+
+        return response;
     }
 
     public Game getGameById(int id) {

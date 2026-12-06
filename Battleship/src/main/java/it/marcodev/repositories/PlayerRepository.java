@@ -6,12 +6,16 @@ import it.marcodev.models.Player;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class PlayerRepository {
 
     private static final PlayerRepository INSTANCE =
             new PlayerRepository();
+
+    private final Map<String, Player> players = new HashMap<>();
 
     private final Path filePath = Path.of(
             System.getProperty("user.home"),
@@ -60,6 +64,7 @@ public class PlayerRepository {
                     StandardCharsets.UTF_8,
                     StandardOpenOption.APPEND
             );
+            players.put(player.getUuid(), player);
         } catch (IOException e) {
             throw new IllegalStateException(
                     "Cannot save player", e
@@ -68,6 +73,11 @@ public class PlayerRepository {
     }
 
     public synchronized Player findByUuid(String uuid) {
+        Player cachedPlayer = players.get(uuid);
+        if (cachedPlayer != null) {
+            return cachedPlayer;
+        }
+
         try {
             List<String> lines = Files.readAllLines(
                     filePath, StandardCharsets.UTF_8
@@ -91,7 +101,9 @@ public class PlayerRepository {
                 }
 
                 if (storedUuid.equals(uuid)) {
-                    return new Player(username, storedUuid);
+                    Player player = new Player(username, storedUuid);
+                    players.put(storedUuid, player);
+                    return player;
                 }
             }
 

@@ -1,6 +1,7 @@
 
 package it.marcodev.resources;
 
+import it.marcodev.dto.GetGamesResponse;
 import it.marcodev.enums.GameResult;
 import it.marcodev.models.Game;
 import it.marcodev.models.Player;
@@ -34,13 +35,13 @@ public class GameResource {
         }
 
         return Response.status(Response.Status.CREATED)
-                .entity(game).build();
+                .entity(gameService.toDTO(game)).build();
     }
 
     @GET
     public Response getGames() {
 
-        ArrayList<Game> games = gameService.getGames();
+        ArrayList<GetGamesResponse> games = gameService.getGames();
 
         return Response.status(Response.Status.OK)
                 .entity(games).build();
@@ -63,7 +64,8 @@ public class GameResource {
             case GAME_FULL, PLAYER_ALREADY_IN_GAME ->
                     Response.status(Response.Status.CONFLICT)
                     .entity(result).build();
-            case SUCCESS -> Response.status(Response.Status.OK).build();
+            case SUCCESS -> Response.status(Response.Status.OK)
+                    .entity(gameService.toDTO(gameService.getGameById(id))).build();
         };
 
 
@@ -72,7 +74,7 @@ public class GameResource {
     // ELIMINA UNA PARTITA
     @DELETE
     @Path("/{id}")
-    public Response deleteGame(@PathParam("id") int id) {
+    public Response quitGame(@PathParam("id") int id) {
         Player player = Auth.check(r);
 
         boolean deleted = gameService.deleteGame(id, player);
