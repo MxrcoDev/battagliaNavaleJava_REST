@@ -1,13 +1,15 @@
 package it.marcodev.models;
 
-import it.marcodev.enums.GameHitStatus;
+import it.marcodev.enums.GameCellStatus;
 
 public class Hit
 {
     private int x;
     private int y;
 
-    private GameHitStatus status;
+    //non da problemi durante il controllo del risultato del colpo,
+    //il colpo viene processato e ritorna 1 di questi 3 stati: HIT, MISS o SUNK
+    private GameCellStatus status = GameCellStatus.INTACT;
 
     public Hit(){}
 
@@ -23,6 +25,6 @@ public class Hit
     public int getY(){return y;}
     public void setY(int y){this.y = y;}
 
-    public GameHitStatus getStatus(){return status;}
-    public void setStatus(GameHitStatus status){this.status = status;}
+    public GameCellStatus getStatus(){return status;}
+    public void setStatus(GameCellStatus status){this.status = status;}
 }
