@@ -8,7 +8,7 @@ public class Board
     //per adattarlo alla risposta che daremo del campo board e al tipo di player 
     //che sta giocando inseriremo i colpi in questo modo in GameManager:
 
-    //private Map<"uuid utente" : ArrayList<Hit>> colpiPlayers = new HashMap<>();
+    //private Map<"uuid utente" : List<Hit>> colpiPlayers = new HashMap<>();
 
     //inizializzato con i due uuid utente della partita e ArrayList vuoti.
     //questo è flessibile sia con l'inserimento e controllo dei colpi e risposta della situazione della partita, infatti:
@@ -46,6 +46,21 @@ public class Board
             ]
     }
 
+    Le due entità saranno due strutture dati apparte, appartenenti dentro un record,
+    il record è specifico per l'invio di dati della partita durante la partita
+
+    public record CurrentSituation(
+                                    GameStatus status,
+                                    String yourTurn,
+                                    map<GameShips/String, GameCellStatus[]> myShips, 
+                                    List<Hit> myShots)
+                                    {}
+
+    myShips è estrapolabile facilmente da shipsPlayer, la variabile Ship.type è la chiave e hitsShip è il valore
+    myShots è ottenuto da  colpiPlayers in GameManagers, è la lista.
+
+    La creazione del dto quindi è un semplice record con strutture dati
+
     */
 
     private Ship[] shipsPlayer;
@@ -55,4 +70,6 @@ public class Board
     {
 
     }
+
+    public Ship[] getShipsPlayer(){return shipsPlayer.clone();}
 }

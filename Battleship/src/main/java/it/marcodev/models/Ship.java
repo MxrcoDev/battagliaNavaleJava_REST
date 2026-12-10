@@ -12,12 +12,16 @@ public class Ship
     private final GameShips type;
     private final GameOrientationShips orientation;
 
-    Hit start;//Starting Cell of the Ship
+    private Hit start;//Starting Cell of the Ship
 
     private GameCellStatus[] hitsShip;
 
     public Ship(GameShips type, GameOrientationShips orientation, Hit start)
     {
+
+        //in questa fase è garantito il parsing grazie a BoardValidation
+        //GameShips tempType = GameShips.valueOf(StrType);
+        //GameOrientationShips tempOrientation = GameOrientationShips.valueOf(StrOrientation);
 
         if(type == null)
             throw new IllegalArgumentException("Missing type");
