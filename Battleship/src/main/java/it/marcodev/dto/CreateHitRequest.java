@@ -3,8 +3,8 @@ package it.marcodev.dto;
 public class CreateHitRequest
 {
     //obbligatorio Integer, se il campo non è inserito l'attributo di default è 0
-    Integer x;
-    Integer y;
+    private Integer x;
+    private Integer y;
 
     public CreateHitRequest(){}
 

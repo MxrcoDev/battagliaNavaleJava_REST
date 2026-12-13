@@ -12,16 +12,14 @@ public class Ship
     private final GameShips type;
     private final GameOrientationShips orientation;
 
-    private Hit start;//Starting Cell of the Ship
+    private final Hit start;//Starting Cell of the Ship
 
-    private GameCellStatus[] hitsShip;
+    private final GameCellStatus[] hitsShip;
+
+    private int counter = 0;//celle colpite, lo aggiorna solo receiveShot
 
     public Ship(GameShips type, GameOrientationShips orientation, Hit start)
     {
-
-        //in questa fase è garantito il parsing grazie a BoardValidation
-        //GameShips tempType = GameShips.valueOf(StrType);
-        //GameOrientationShips tempOrientation = GameOrientationShips.valueOf(StrOrientation);
 
         if(type == null)
             throw new IllegalArgumentException("Missing type");
@@ -43,14 +41,17 @@ public class Ship
     }
 
     public GameShips getType(){return type;}
-    
+
     public GameOrientationShips getOrientation(){return orientation;}
 
     public Hit getStart(){return new Hit(start.getX(), start.getY());}
 
     public int getLength(){return type.getLength();}
 
-    //Coordinate della nave inserita
+    //copia dello stato delle celle, per costruire la risposta
+    public GameCellStatus[] getCellStatuses(){return hitsShip.clone();}
+
+    //Coordinate della cella numero i (0 = cella di partenza)
     //al posto di inserire tutta la nave simuliano la sua posizione in campo
     public int cellX(int i)
     {
@@ -62,29 +63,10 @@ public class Ship
         return orientation == GameOrientationShips.VERTICAL ? start.getY() + i : start.getY();
     }
 
-    // La nave sta dentro una board quadrata di lato 10
-    //TODO:vedere se lasciarla qua oppure metterla nei controlli di validazione
-    //BoardValidation(ultima cosa da fare), controlla se ci sono le condizioni favorevoli
-    //per iniziare una partita
-    public boolean fitsIn()
-    {
-        int last = getLength() - 1;
+    public boolean isSunk(){return counter == hitsShip.length;}
 
-        return start.getX() >= 0 && start.getY() >= 0
-                && cellX(last) < 10 && cellY(last) < 10;
-    }
-
-    //controlla se la cella è occupata
-    public boolean occupies(int px, int py)
-    {
-        return indexAt(px, py) != -1;
-    }
-
-    //Applica il colpo: imposta lo status sul Hit e lo restituisce (MISS, HIT o SUNK)
-
-    //TODO qua usiamo la funzione se il colpo è nuovo,
-    //il controllo per vedere se il player fa un colpo uguale a 1 dei
-    //precedenti spetta a GameManager
+    //Applica il colpo e restituisce MISS, HIT o SUNK
+    //il controllo del colpo gia' sparato spetta a GameManager
     public GameCellStatus receiveShot(Hit shot)
     {
 
@@ -96,32 +78,23 @@ public class Ship
         if(hitsShip[i] == GameCellStatus.INTACT)
         {
             hitsShip[i] = GameCellStatus.HIT;
-            return GameCellStatus.HIT;
+            counter++;
         }
 
-        if(isSunk())
+        if(counter == hitsShip.length)
             Arrays.fill(hitsShip, GameCellStatus.SUNK);
 
         return hitsShip[i];
     }
 
-    public boolean isSunk()
-    {
-        for (GameCellStatus status : hitsShip)
-            if (status == GameCellStatus.INTACT)
-                return false;
-
-        return true;
-    }
-
     //controlla in quale cella della nave cade il punto
-    //se no cade da nessuna parte allora return -1
+    //se non cade da nessuna parte allora return -1
     private int indexAt(int px, int py)
     {
         for (int i = 0; i < getLength(); i++)
             if (cellX(i) == px && cellY(i) == py)
-                    return i;
-            
+                return i;
+
         return -1;
     }
 }

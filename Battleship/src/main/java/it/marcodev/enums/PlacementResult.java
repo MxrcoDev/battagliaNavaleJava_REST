@@ -1,0 +1,9 @@
+package it.marcodev.enums;
+
+public enum PlacementResult
+{
+    ACCESS_FORBIDDEN,
+    INVALID_STATE,
+    SHIPS_ALREADY_PLACED,
+    SHIPS_PLACED
+}

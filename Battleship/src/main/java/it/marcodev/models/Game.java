@@ -1,9 +1,10 @@
 package it.marcodev.models;
 
-import it.marcodev.enums.GameStatus;
-import it.marcodev.enums.GameResult;
-
 import java.time.LocalDateTime;
+
+import it.marcodev.enums.GameResult;
+import it.marcodev.enums.GameStatus;
+import it.marcodev.game.GameManager;
 
 public class Game {
     private final int id;
@@ -11,6 +12,8 @@ public class Game {
     private Player p2;
     private GameStatus status;
     private final LocalDateTime timestamp;
+
+    private GameManager manager;
 
     public Game(int id, Player p1) {
         this.id = id;
@@ -39,9 +42,21 @@ public class Game {
 
         this.p2 = p2;
         p2.setCurrentGame(getId());
+        this.manager = new GameManager(this.p1.getUuid(), this.p2.getUuid());
         this.status = GameStatus.READY;
 
         return GameResult.SUCCESS;
+    }
+
+    public synchronized void startIfReady()
+    {
+        if (this.status == GameStatus.READY && this.manager.allShipsPlaced())
+            this.status = GameStatus.IN_PROGRESS;
+    }
+
+    public synchronized void endGame()
+    {
+            this.status = GameStatus.FINISHED;
     }
 
     public int getId() {
@@ -63,4 +78,7 @@ public class Game {
     public GameStatus getStatus() {
         return status;
     }
+
+    public void setGameManager(GameManager manager){this.manager = manager;}
+    public GameManager getGameManager(){return manager;}
 }

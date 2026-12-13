@@ -1,12 +1,21 @@
 package it.marcodev.services;
 
-import it.marcodev.dto.GetGamesResponse;
-import it.marcodev.enums.GameResult;
-import it.marcodev.models.Game;
-import it.marcodev.models.Player;
-
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
+
+import it.marcodev.dto.CreateShipPlacementRequest;
+import it.marcodev.dto.CreateShipRequest;
+import it.marcodev.dto.GetBoardResponse;
+import it.marcodev.dto.GetGamesResponse;
+import it.marcodev.dto.GetHitResponse;
+import it.marcodev.enums.GameOrientationShips;
+import it.marcodev.enums.GameResult;
+import it.marcodev.enums.GameShips;
+import it.marcodev.game.GameManager;
+import it.marcodev.models.Game;
+import it.marcodev.models.Hit;
+import it.marcodev.models.Player;
+import it.marcodev.models.Ship;
 
 public class GameService {
 
@@ -66,6 +75,46 @@ public class GameService {
         return response;
     }
 
+    public GetHitResponse hitToDTO(Game game, Hit hit)
+    {
+        GetHitResponse response = new GetHitResponse();
+
+        response.setResult(hit.getStatus());
+        response.setStatus(game.getStatus());
+        response.setX(hit.getX());
+        response.setY(hit.getY());
+
+        return response;
+    }
+
+    public synchronized GetBoardResponse boardToDTO(GameManager manager, String uuid)
+    {
+        GetBoardResponse board = new GetBoardResponse();
+
+        board.setMyShips(manager.getMyShips(uuid));
+        board.setMyShots(manager.getMyShots(uuid));
+
+        return board;
+    }
+
+    public synchronized Ship[] requestToShips(CreateShipPlacementRequest shipsDTO)
+    {
+        CreateShipRequest[] tempShips = shipsDTO.getShips();
+        Ship[] ships = new Ship[tempShips.length];
+
+        for(int i = 0; i < tempShips.length; i++)
+        {
+            CreateShipRequest s = tempShips[i];
+
+            GameShips type = GameShips.valueOf(s.getType());
+            GameOrientationShips orientation = GameOrientationShips.valueOf(s.getOrientation());
+
+            ships[i] = new Ship(type, orientation, new Hit(s.getX(), s.getY()));
+        }
+
+        return ships;   
+    } 
+
     public Game getGameById(int id) {
         return games.get(id);
     }
@@ -78,5 +127,14 @@ public class GameService {
         }
 
         return game.join(p);
+    }
+
+    public synchronized boolean inGame(Game game, Player player)
+    {
+        if (game == null || player == null)
+            return false;
+
+        return (game.getP1() != null && game.getP1().getUuid().equals(player.getUuid())) ||
+                (game.getP2() != null && game.getP2().getUuid().equals(player.getUuid()));
     }
 }

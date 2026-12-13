@@ -65,11 +65,11 @@ public class Board
 
     private Ship[] shipsPlayer;
 
-    //TODO capire come usare il costruttore inviandoli le info del player in modo corretto
-    public Board()
+    public Board(Ship[] shipsPlayer)
     {
-
+        this.shipsPlayer = shipsPlayer;
     }
 
     public Ship[] getShipsPlayer(){return shipsPlayer.clone();}
+    public int getLength(){return shipsPlayer.length;}
 }

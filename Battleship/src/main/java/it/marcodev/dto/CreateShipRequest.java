@@ -3,7 +3,7 @@
     come esempio è stato seguito il JSON da ottenere per inserire le navi come scritto nel README.md
 
     Parte:
-    POST /games/{gameId}/players/{playerId}/ships
+    POST /games/{gameId}/ships
 
 */
 
@@ -12,12 +12,12 @@ package it.marcodev.dto;
 public class CreateShipRequest
 {
     
-    String type;
-    String orientation;
+    private String type;
+    private String orientation;
 
     //obbligatorio Integer, se il campo non è inserito l'attributo di default è 0
-    Integer x;
-    Integer y;
+    private Integer x;
+    private Integer y;
 
     public CreateShipRequest(){}
 
