@@ -1,6 +1,8 @@
 package it.marcodev.models;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 import it.marcodev.enums.GameResult;
 import it.marcodev.enums.GameStatus;
@@ -14,6 +16,8 @@ public class Game {
     private final LocalDateTime timestamp;
 
     private GameManager manager;
+
+    private final Set<String> sawLastPolling = new HashSet<>();
 
     public Game(int id, Player p1) {
         this.id = id;
@@ -54,9 +58,26 @@ public class Game {
             this.status = GameStatus.IN_PROGRESS;
     }
 
-    public synchronized void endGame()
+    public synchronized void endGame(Player player)
     {
-            this.status = GameStatus.FINISHED;
+
+        if(player != null && player.getUuid() != null)
+        {
+            this.sawLastPolling.add(player.getUuid());
+            player.setCurrentGame(0);
+        }
+
+        this.status = GameStatus.FINISHED;
+    }
+
+    // Segna che un player ha ricevuto FINISHED e ritorna true quando entrambi l'hanno visto
+    public synchronized boolean bothPlayerFinished(String playerUuid)
+    {
+        if (playerUuid != null)
+            this.sawLastPolling.add(playerUuid);
+
+        int expectedPlayers = (this.p2 != null) ? 2 : 1;
+        return this.status == GameStatus.FINISHED && this.sawLastPolling.size() >= expectedPlayers;
     }
 
     public int getId() {
@@ -75,7 +96,7 @@ public class Game {
         return timestamp;
     }
 
-    public GameStatus getStatus() {
+    public synchronized GameStatus getStatus() {
         return status;
     }
 

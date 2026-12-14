@@ -1,0 +1,72 @@
+# 02 - GAME TEST (da 02_game.ps1)
+# Per VS Code con l'estensione REST Client (humao.rest-client).
+#
+# COME SI USA: vai dall'alto verso il basso e clicca "Send Request" su ogni richiesta, in ordine
+# (REST Client non ha un "esegui tutto"). Le variabili con @ (token, id partita...) si riempiono da sole
+# con le risposte delle richieste gia' inviate: se ne mandi una fuori ordine vedrai "... is not found".
+# Sopra ogni richiesta, le righe "# Atteso:" dicono cosa deve rispondere l'API (sono i PASS/FAIL dello .ps1).
+# Il file e' autonomo: crea i propri giocatori e le proprie partite.
+
+@baseUrl = http://localhost:8080/Battleship/api
+
+### [1] Registrazione giocatore
+# Atteso: uuid restituito
+# @name r_token
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "GameTester"
+}
+
+
+### [2] POST /games - Token valido
+@token = {{r_token.response.body.$.uuid}}
+# Atteso: Partita creata (HTTP 201)
+# Atteso: ID partita > 0
+# @name r_gameId
+POST {{baseUrl}}/games
+Authorization: Bearer {{token}}
+
+
+### [3] GET /games - Token valido
+@gameId = {{r_gameId.response.body.$.id}}
+# Atteso: Partite recuperate (HTTP 200)
+# Atteso: risposta e' una lista
+GET {{baseUrl}}/games
+Authorization: Bearer {{token}}
+
+
+### [4] POST /games - Senza token
+# Atteso: POST senza token (HTTP 401)
+POST {{baseUrl}}/games
+
+
+### [5] GET /games - Senza token
+# Atteso: GET senza token (HTTP 401)
+GET {{baseUrl}}/games
+
+
+### [6] POST /games - Token errato
+# Atteso: POST token errato (HTTP 401)
+POST {{baseUrl}}/games
+Authorization: Bearer token-sbagliato
+
+
+### [7] GET /games - Token errato
+# Atteso: GET token errato (HTTP 401)
+GET {{baseUrl}}/games
+Authorization: Bearer token-sbagliato
+
+
+### [8a] DELETE /games/{id} - Eliminazione partita
+# Atteso: Partita eliminata (HTTP 204)
+DELETE {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{token}}
+
+
+### [8b] GET /games - La partita non e' piu' presente
+# Atteso: Partita non piu' presente in GET /games
+GET {{baseUrl}}/games
+Authorization: Bearer {{token}}
+

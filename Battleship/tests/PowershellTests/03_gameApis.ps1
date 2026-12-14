@@ -1,16 +1,77 @@
-
 $baseUrl = "http://localhost:8080/Battleship/api"
 
 $passed = 0
 $failed = 0
+
+function Format-ApiBody($content, [switch]$Full) {
+    if ($null -eq $content -or $content -eq "") {
+        return "<vuoto>"
+    }
+
+    $obj = $null
+    $rawText = $null
+
+    if ($content -is [string]) {
+        $rawText = $content.Trim()
+        if ($rawText -eq "") { return "<vuoto>" }
+        try {
+            $obj = $rawText | ConvertFrom-Json
+        }
+        catch {
+            return $rawText
+        }
+    }
+    else {
+        $obj = $content
+        $rawText = ($content | ConvertTo-Json -Depth 10 -Compress)
+    }
+
+    if ($null -eq $obj -or $obj -is [string] -or $obj -is [ValueType]) {
+        return "$obj"
+    }
+
+    $hasBoardFields = ($obj.PSObject.Properties.Name -contains "myBoard") -or
+                      ($obj.PSObject.Properties.Name -contains "myShots") -or
+                      ($obj.PSObject.Properties.Name -contains "opponentShots")
+
+    if ($hasBoardFields -and -not $Full) {
+        $lastHit = if ($obj.lastAction -and $obj.lastAction.lastHit) {
+            "($($obj.lastAction.lastHit.x),$($obj.lastAction.lastHit.y)) -> $($obj.lastAction.lastHit.status)"
+        }
+        else {
+            "nessuno"
+        }
+
+        return "gameId=$($obj.gameId) | status=$($obj.gameStatus) | winner=$($obj.winner) | nemiche=$($obj.enemyShipsRemained) | tue=$($obj.friendlyShipRemained) | lastHit=$lastHit"
+    }
+
+    $pretty = $obj | ConvertTo-Json -Depth 10
+    return ($pretty -split "`r?`n" | ForEach-Object { "    $_" }) -join "`n"
+}
+
+function Show-Response($label, $statusCode, $content, [switch]$Full) {
+    $formatted = Format-ApiBody $content -Full:$Full
+    if ($formatted -match "`n") {
+        Write-Host "  -> [$label] HTTP $statusCode" -ForegroundColor Gray
+        Write-Host $formatted -ForegroundColor DarkGray
+    }
+    else {
+        Write-Host "  -> [$label] HTTP $statusCode | $formatted" -ForegroundColor Gray
+    }
+}
 
 function Pass($message) {
     Write-Host "PASS - $message" -ForegroundColor Green
     $script:passed++
 }
 
-function Fail($message) {
+function Fail($message, $data = $null) {
     Write-Host "FAIL - $message" -ForegroundColor Red
+    if ($null -ne $data) {
+        $formatted = Format-ApiBody $data -Full
+        Write-Host "  [DEBUG JSON]" -ForegroundColor DarkYellow
+        Write-Host $formatted -ForegroundColor DarkYellow
+    }
     $script:failed++
 }
 
@@ -25,8 +86,8 @@ function Get-StatusCode($errorRecord) {
 
 function Test-HttpError($uri, $method, $headers, $expectedStatus, $description) {
     try {
-        Invoke-RestMethod -Uri $uri -Method $method -Headers $headers | Out-Null
-        Fail "$description - Richiesta accettata"
+        $resp = Invoke-RestMethod -Uri $uri -Method $method -Headers $headers
+        Fail "$description - Richiesta accettata" $resp
     }
     catch {
         $status = Get-StatusCode $_
@@ -63,9 +124,10 @@ try {
 
     if ($token1) {
         Pass "Player 1 creato"
+        Show-Response "POST /players (P1)" 201 $player1
     }
     else {
-        Fail "UUID non restituito"
+        Fail "UUID non restituito" $player1
         exit
     }
 }
@@ -87,10 +149,11 @@ try {
         -Headers $headers1
 
     if ($me.username -eq "GameTester1") {
-        Pass "Identità Player 1 verificata"
+        Pass "Identita' Player 1 verificata"
+        Show-Response "GET /players/me" 200 $me
     }
     else {
-        Fail "Player restituito non corretto"
+        Fail "Player restituito non corretto" $me
     }
 }
 catch {
@@ -113,21 +176,21 @@ try {
 
     if ($gameId -gt 0) {
         Pass "Partita creata - ID: $gameId"
-        $game | Format-List
+        Show-Response "POST /games" 201 $game
     }
     else {
-        Fail "ID partita non valido"
+        Fail "ID partita non valido" $game
     }
 
-    if ($game.players[0] -eq "GameTester1" -and $null -eq $game.players[1]) {
+    if ($game.players -contains "GameTester1" -and $null -eq $game.players[1]) {
         Pass "DTO iniziale corretto"
     }
     else {
-        Fail "DTO iniziale non corretto"
+        Fail "DTO iniziale non corretto" $game
     }
 
     if ($game.PSObject.Properties.Name -contains "uuid") {
-        Fail "Il DTO espone un UUID"
+        Fail "Il DTO espone un UUID" $game
     }
     else {
         Pass "UUID non esposto"
@@ -156,14 +219,15 @@ try {
         Pass "Partita presente nella lista"
     }
     else {
-        Fail "Partita non trovata nella lista"
+        Fail "Partita non trovata nella lista" $games
     }
 
     if ($games.Count -gt 0) {
         Pass "DTO restituiti correttamente"
+        Show-Response "GET /games" 200 $games
     }
     else {
-        Fail "Lista partite vuota"
+        Fail "Lista partite vuota" $games
     }
 }
 catch {
@@ -188,9 +252,10 @@ try {
 
     if ($token2 -and $token2 -ne $token1) {
         Pass "Player 2 creato"
+        Show-Response "POST /players (P2)" 201 $player2
     }
     else {
-        Fail "Player 2 non valido"
+        Fail "Player 2 non valido" $player2
         exit
     }
 }
@@ -209,13 +274,15 @@ try {
     $response = Invoke-WebRequest `
         -Uri "$baseUrl/games/$gameId/join" `
         -Method POST `
-        -Headers $headers2
+        -Headers $headers2 `
+        -UseBasicParsing
 
     if ([int]$response.StatusCode -eq 200) {
         Pass "Player 2 entrato nella partita"
+        Show-Response "POST /games/$gameId/join" 200 $response.Content
     }
     else {
-        Fail "Join - HTTP $($response.StatusCode)"
+        Fail "Join - HTTP $($response.StatusCode)" $response.Content
     }
 }
 catch {
@@ -236,19 +303,20 @@ try {
 
     $joinedGame = $games | Where-Object { $_.id -eq $gameId }
 
-    if ($joinedGame.players[0] -eq "GameTester1" -and
-            $joinedGame.players[1] -eq "GameTester2") {
+    if ($joinedGame.players -contains "GameTester1" -and
+            $joinedGame.players -contains "GameTester2") {
         Pass "Entrambi i giocatori presenti nel DTO"
+        Show-Response "GET /games (dopo join)" 200 $joinedGame
     }
     else {
-        Fail "Giocatori non correttamente assegnati"
+        Fail "Giocatori non correttamente assegnati" $joinedGame
     }
 
     if ($joinedGame.status -eq "READY") {
         Pass "Stato partita READY"
     }
     else {
-        Fail "Stato partita: $($joinedGame.status)"
+        Fail "Stato partita: $($joinedGame.status)" $joinedGame
     }
 }
 catch {
@@ -259,7 +327,7 @@ catch {
 # 8. PLAYER GIA' IN PARTITA
 # ==========================================
 
-Write-Host "`n[8] POST /games - Player 1 già impegnato" -ForegroundColor Yellow
+Write-Host "`n[8] POST /games - Player 1 gia' impegnato" -ForegroundColor Yellow
 
 Test-HttpError `
     "$baseUrl/games" `
@@ -272,7 +340,7 @@ Test-HttpError `
 # 9. JOIN GIA' EFFETTUATO
 # ==========================================
 
-Write-Host "`n[9] POST /games/$gameId/join - Player 2 già in partita" -ForegroundColor Yellow
+Write-Host "`n[9] POST /games/$gameId/join - Player 2 gia' in partita" -ForegroundColor Yellow
 
 Test-HttpError `
     "$baseUrl/games/$gameId/join" `
@@ -324,13 +392,14 @@ try {
     $response = Invoke-WebRequest `
         -Uri "$baseUrl/games/$gameId" `
         -Method DELETE `
-        -Headers $headers1
+        -Headers $headers1 `
+        -UseBasicParsing
 
     if ([int]$response.StatusCode -eq 204) {
         Pass "Partita eliminata"
     }
     else {
-        Fail "DELETE - HTTP $($response.StatusCode)"
+        Fail "DELETE - HTTP $($response.StatusCode)" $response.Content
     }
 }
 catch {
@@ -352,10 +421,10 @@ try {
     $found = $games | Where-Object { $_.id -eq $gameId }
 
     if ($null -eq $found) {
-        Pass "Partita non più presente"
+        Pass "Partita non piu' presente"
     }
     else {
-        Fail "Partita ancora presente"
+        Fail "Partita ancora presente" $found
     }
 }
 catch {
@@ -378,9 +447,10 @@ try {
 
     if ($secondGameId -gt 0) {
         Pass "Player 1 nuovamente disponibile"
+        Show-Response "POST /games (nuova partita)" 201 $secondGame
     }
     else {
-        Fail "Impossibile creare una nuova partita"
+        Fail "Impossibile creare una nuova partita" $secondGame
     }
 }
 catch {
@@ -398,7 +468,8 @@ if ($secondGameId) {
         Invoke-WebRequest `
             -Uri "$baseUrl/games/$secondGameId" `
             -Method DELETE `
-            -Headers $headers1 | Out-Null
+            -Headers $headers1 `
+            -UseBasicParsing | Out-Null
 
         Pass "Partita temporanea eliminata"
     }

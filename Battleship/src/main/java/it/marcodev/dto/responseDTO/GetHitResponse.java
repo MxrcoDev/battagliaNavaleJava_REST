@@ -1,4 +1,4 @@
-package it.marcodev.dto;
+package it.marcodev.dto.responseDTO;
 
 import it.marcodev.enums.GameCellStatus;
 import  it.marcodev.enums.GameStatus;

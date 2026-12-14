@@ -1,10 +1,16 @@
 package it.marcodev.resources;
 
-import it.marcodev.dto.CreatePlayerRequest;
+import it.marcodev.dto.requestDTO.CreatePlayerRequest;
 import it.marcodev.models.Player;
 import it.marcodev.services.PlayerService;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.*;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
 
 @Path("players")

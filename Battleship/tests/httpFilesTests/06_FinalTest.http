@@ -1,0 +1,1237 @@
+# 06 - TEST COMPLETO TUTTE LE RISPOSTE API (da 06_FinalTest.ps1)
+# Per VS Code con l'estensione REST Client (humao.rest-client).
+#
+# COME SI USA: vai dall'alto verso il basso e clicca "Send Request" su ogni richiesta, in ordine
+# (REST Client non ha un "esegui tutto"). Le variabili con @ (token, id partita...) si riempiono da sole
+# con le risposte delle richieste gia' inviate: se ne mandi una fuori ordine vedrai "... is not found".
+# Sopra ogni richiesta, le righe "# Atteso:" dicono cosa deve rispondere l'API (sono i PASS/FAIL dello .ps1).
+# Il file e' autonomo: crea i propri giocatori e le proprie partite.
+
+@baseUrl = http://localhost:8080/Battleship/api
+
+### ================ [1] /players e /players/me ================
+
+### [1a] POST /players (P1 Alpha)
+# Atteso: uuid restituito
+# Atteso: Registrazione (HTTP 201)
+# @name r_token1
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "Alpha"
+}
+
+
+### [1b] POST /players (P2 Beta)
+@token1 = {{r_token1.response.body.$.uuid}}
+# Atteso: uuid restituito
+# @name r_token2
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "Beta"
+}
+
+
+### [1c] POST /players (P3 Gamma)
+@token2 = {{r_token2.response.body.$.uuid}}
+# Atteso: uuid restituito
+# @name r_token3
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "Gamma"
+}
+
+
+### [1d] POST /players (Spy)
+@token3 = {{r_token3.response.body.$.uuid}}
+# Atteso: uuid restituito
+# @name r_tokenSpy
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "Spy"
+}
+
+
+### [1e] GET /players/me
+@tokenSpy = {{r_tokenSpy.response.body.$.uuid}}
+# Atteso: GET /players/me (HTTP 200)
+# Atteso: profilo corretto
+GET {{baseUrl}}/players/me
+Authorization: Bearer {{token1}}
+
+
+### ================ [2] Creazione, lista, join, situazione e short polling (WAITING / READY) ================
+
+### [2a] POST /games (crea partita)
+# Atteso: Partita creata (HTTP 201)
+# Atteso: ID partita > 0
+# @name r_g1Id
+POST {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [2b] POST /games con giocatore gia' in partita
+@g1Id = {{r_g1Id.response.body.$.id}}
+# Atteso: Giocatore gia' in partita (HTTP 409)
+POST {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [2c] GET /games
+# Atteso: GET /games (HTTP 200)
+GET {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [2d] GET /games/{id} in WAITING
+# Atteso: GET in WAITING (HTTP 200)
+# Atteso: contiene WAITING
+GET {{baseUrl}}/games/{{g1Id}}
+Authorization: Bearer {{token1}}
+
+
+### [2e] Short polling WAITING
+# Atteso: gameStatus = WAITING
+GET {{baseUrl}}/short-polling/games/{{g1Id}}/status
+Authorization: Bearer {{token1}}
+
+
+### [2f] GET /games/inesistente
+# Atteso: GET partita inesistente (HTTP 404)
+GET {{baseUrl}}/games/2147483647
+Authorization: Bearer {{token1}}
+
+
+### [2g] GET /games/{id} da estraneo
+# Atteso: GET da estraneo (HTTP 403)
+GET {{baseUrl}}/games/{{g1Id}}
+Authorization: Bearer {{tokenSpy}}
+
+
+### [2h] Short polling partita inesistente
+# Atteso: Polling partita inesistente (HTTP 400)
+GET {{baseUrl}}/short-polling/games/2147483647/status
+Authorization: Bearer {{token1}}
+
+
+### [2i] Short polling da estraneo
+# Atteso: Polling da estraneo (HTTP 403)
+GET {{baseUrl}}/short-polling/games/{{g1Id}}/status
+Authorization: Bearer {{tokenSpy}}
+
+
+### [2j] Join partita inesistente
+# Atteso: Join (HTTP 404)
+POST {{baseUrl}}/games/2147483647/join
+Authorization: Bearer {{token2}}
+
+
+### [2k] Join della propria partita (INVALID_PLAYER)
+# Atteso: Join (HTTP 400)
+POST {{baseUrl}}/games/{{g1Id}}/join
+Authorization: Bearer {{token1}}
+
+
+### [2l] P2 join partita (-> READY)
+# Atteso: Join (HTTP 200)
+POST {{baseUrl}}/games/{{g1Id}}/join
+Authorization: Bearer {{token2}}
+
+
+### [2m] Join partita piena (GAME_FULL)
+# Atteso: Join (HTTP 409)
+POST {{baseUrl}}/games/{{g1Id}}/join
+Authorization: Bearer {{token3}}
+
+
+### [2n] P3 crea partita temporanea
+# Atteso: Partita creata (HTTP 201)
+# Atteso: ID partita > 0
+# @name r_gTempId
+POST {{baseUrl}}/games
+Authorization: Bearer {{token3}}
+
+
+### [2o] P2 join un'altra partita mentre e' gia' in gioco
+@gTempId = {{r_gTempId.response.body.$.id}}
+# Atteso: Join (HTTP 409)
+POST {{baseUrl}}/games/{{gTempId}}/join
+Authorization: Bearer {{token2}}
+
+
+### [2p] Elimina la partita temporanea
+# Atteso: Partita temporanea eliminata (HTTP 204)
+DELETE {{baseUrl}}/games/{{gTempId}}
+Authorization: Bearer {{token3}}
+
+
+### [2q] GET /games/{id} in READY
+# Atteso: GET in READY (HTTP 200)
+# Atteso: contiene READY
+GET {{baseUrl}}/games/{{g1Id}}
+Authorization: Bearer {{token1}}
+
+
+### [2r] Short polling READY
+# Atteso: gameStatus = READY
+GET {{baseUrl}}/short-polling/games/{{g1Id}}/status
+Authorization: Bearer {{token1}}
+
+
+### ================ [3] Piazzamento navi (POST /games/{id}/ships) ================
+
+### [3a] Piazzamento su partita inesistente
+# Atteso: Piazzamento navi (HTTP 404)
+POST {{baseUrl}}/games/2147483647/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [3b] Piazzamento con body vuoto
+# Atteso: Body vuoto (HTTP 400)
+POST {{baseUrl}}/games/{{g1Id}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+
+### [3c] Piazzamento da estraneo
+# Atteso: Piazzamento navi (HTTP 403)
+POST {{baseUrl}}/games/{{g1Id}}/ships
+Authorization: Bearer {{tokenSpy}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [3d] P1 piazza la flotta
+# Atteso: Piazzamento navi (HTTP 201)
+POST {{baseUrl}}/games/{{g1Id}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [3e] P1 ripiazza la flotta gia' inviata
+# Atteso: Piazzamento navi (HTTP 403)
+POST {{baseUrl}}/games/{{g1Id}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [3f] P2 piazza la flotta (-> IN_PROGRESS)
+# Atteso: Piazzamento navi (HTTP 201)
+POST {{baseUrl}}/games/{{g1Id}}/ships
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "VERTICAL",
+      "x": 1,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "VERTICAL",
+      "x": 3,
+      "y": 0
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "VERTICAL",
+      "x": 5,
+      "y": 0
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "VERTICAL",
+      "x": 7,
+      "y": 0
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "VERTICAL",
+      "x": 9,
+      "y": 0
+    }
+  ]
+}
+
+
+### [3g] Piazzamento con partita gia' IN_PROGRESS
+# Atteso: Piazzamento navi (HTTP 409)
+POST {{baseUrl}}/games/{{g1Id}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [3h] Short polling IN_PROGRESS
+# Atteso: gameStatus = IN_PROGRESS
+GET {{baseUrl}}/short-polling/games/{{g1Id}}/status
+Authorization: Bearer {{token1}}
+
+
+### ================ [4] Scenario 1: chiusura brusca con DELETE ================
+
+### [4a] Scenario 1 - Tiro P1 (0,0) -> MISS
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (0,0)
+POST {{baseUrl}}/games/{{g1Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [4b] Scenario 1 - Tiro P2 (0,0) -> HIT
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (0,0)
+POST {{baseUrl}}/games/{{g1Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [4c] DELETE partita
+# Atteso: DELETE partita (HTTP 204)
+DELETE {{baseUrl}}/games/{{g1Id}}
+Authorization: Bearer {{token1}}
+
+
+### [4d] DELETE partita gia' cancellata
+# Atteso: DELETE su partita gia' cancellata (HTTP 404)
+DELETE {{baseUrl}}/games/{{g1Id}}
+Authorization: Bearer {{token1}}
+
+
+### [4e-P1]a GET /games/{id} dopo cancellazione (Scenario 1 P1)
+# Atteso: Partita non trovata (HTTP 404)
+GET {{baseUrl}}/games/{{g1Id}}
+Authorization: Bearer {{token1}}
+
+
+### [4e-P1]b GET /short-polling/games/{id}/status dopo cancellazione (Scenario 1 P1)
+# Atteso: Polling su partita cancellata (HTTP 400/404)
+GET {{baseUrl}}/short-polling/games/{{g1Id}}/status
+Authorization: Bearer {{token1}}
+
+
+### [4e-P2]a GET /games/{id} dopo cancellazione (Scenario 1 P2)
+# Atteso: Partita non trovata (HTTP 404)
+GET {{baseUrl}}/games/{{g1Id}}
+Authorization: Bearer {{token2}}
+
+
+### [4e-P2]b GET /short-polling/games/{id}/status dopo cancellazione (Scenario 1 P2)
+# Atteso: Polling su partita cancellata (HTTP 400/404)
+GET {{baseUrl}}/short-polling/games/{{g1Id}}/status
+Authorization: Bearer {{token2}}
+
+
+### ================ [5] POST /games/{id}/shots: errori ed esiti MISS / HIT / SUNK ================
+
+### [5a] Crea partita per test colpi e AllSunk
+# Atteso: Partita creata (HTTP 201)
+# Atteso: ID partita > 0
+# @name r_g2Id
+POST {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [5b] Sparo in WAITING
+@g2Id = {{r_g2Id.response.body.$.id}}
+# Atteso: Sparo (HTTP 409)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [5c] P2 join partita
+# Atteso: Join (HTTP 200)
+POST {{baseUrl}}/games/{{g2Id}}/join
+Authorization: Bearer {{token2}}
+
+
+### [5d] Sparo in READY
+# Atteso: Sparo (HTTP 409)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [5e] P1 piazza la flotta
+# Atteso: Piazzamento navi (HTTP 201)
+POST {{baseUrl}}/games/{{g2Id}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [5f] P2 piazza la flotta
+# Atteso: Piazzamento navi (HTTP 201)
+POST {{baseUrl}}/games/{{g2Id}}/ships
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "VERTICAL",
+      "x": 1,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "VERTICAL",
+      "x": 3,
+      "y": 0
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "VERTICAL",
+      "x": 5,
+      "y": 0
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "VERTICAL",
+      "x": 7,
+      "y": 0
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "VERTICAL",
+      "x": 9,
+      "y": 0
+    }
+  ]
+}
+
+
+### [5g] Sparo su partita inesistente
+# Atteso: Sparo (HTTP 404)
+POST {{baseUrl}}/games/2147483647/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [5h] Sparo con body vuoto
+# Atteso: Body vuoto (HTTP 400)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+
+### [5i] Sparo da estraneo
+# Atteso: Sparo (HTTP 403)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{tokenSpy}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [5j] Sparo fuori turno di P2
+# Atteso: Sparo (HTTP 403)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [5k] Sparo fuori griglia (10,0)
+# Atteso: Sparo (HTTP 400)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 10,
+  "y": 0
+}
+
+
+### [5l] P1 spara (0,0) -> MISS
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (0,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [5m] P2 spara (0,0) -> HIT
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (0,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [5n] Sparo su cella gia' colpita (SHOT_ALREADY_FIRED)
+# Atteso: Sparo (HTTP 400)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [5o] P1 spara (9,0) -> HIT su DESTROYER
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (9,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 9,
+  "y": 0
+}
+
+
+### [5p] P2 spara (6,0) -> MISS
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 0
+}
+
+
+### [5q] P1 spara (9,1) -> SUNK su DESTROYER
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito SUNK in (9,1)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 9,
+  "y": 1
+}
+
+
+### ================ [6] Scenario 2: AllSunk, short polling e rimozione automatica ================
+
+### [6.0] P2 spara (8,0) per restituire il turno a P1
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 0
+}
+
+
+### [6.01a] AllSunk - P1 spara (1,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (1,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 0
+}
+
+
+### [6.01b] AllSunk - P2 spara in acqua (6,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,1)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 1
+}
+
+
+### [6.02a] AllSunk - P1 spara (1,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (1,1)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 1
+}
+
+
+### [6.02b] AllSunk - P2 spara in acqua (8,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,1)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 1
+}
+
+
+### [6.03a] AllSunk - P1 spara (1,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (1,2)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 2
+}
+
+
+### [6.03b] AllSunk - P2 spara in acqua (6,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,2)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 2
+}
+
+
+### [6.04a] AllSunk - P1 spara (1,3)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (1,3)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 3
+}
+
+
+### [6.04b] AllSunk - P2 spara in acqua (8,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,2)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 2
+}
+
+
+### [6.05a] AllSunk - P1 spara (1,4)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito SUNK in (1,4)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 4
+}
+
+
+### [6.05b] AllSunk - P2 spara in acqua (6,3)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,3)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 3
+}
+
+
+### [6.06a] AllSunk - P1 spara (3,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (3,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 3,
+  "y": 0
+}
+
+
+### [6.06b] AllSunk - P2 spara in acqua (8,3)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,3)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 3
+}
+
+
+### [6.07a] AllSunk - P1 spara (3,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (3,1)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 3,
+  "y": 1
+}
+
+
+### [6.07b] AllSunk - P2 spara in acqua (6,4)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,4)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 4
+}
+
+
+### [6.08a] AllSunk - P1 spara (3,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (3,2)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 3,
+  "y": 2
+}
+
+
+### [6.08b] AllSunk - P2 spara in acqua (8,4)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,4)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 4
+}
+
+
+### [6.09a] AllSunk - P1 spara (3,3)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito SUNK in (3,3)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 3,
+  "y": 3
+}
+
+
+### [6.09b] AllSunk - P2 spara in acqua (6,5)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,5)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 5
+}
+
+
+### [6.10a] AllSunk - P1 spara (5,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (5,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 5,
+  "y": 0
+}
+
+
+### [6.10b] AllSunk - P2 spara in acqua (8,5)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,5)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 5
+}
+
+
+### [6.11a] AllSunk - P1 spara (5,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (5,1)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 5,
+  "y": 1
+}
+
+
+### [6.11b] AllSunk - P2 spara in acqua (6,6)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,6)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 6
+}
+
+
+### [6.12a] AllSunk - P1 spara (5,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito SUNK in (5,2)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 5,
+  "y": 2
+}
+
+
+### [6.12b] AllSunk - P2 spara in acqua (8,6)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,6)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 6
+}
+
+
+### [6.13a] AllSunk - P1 spara (7,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (7,0)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 7,
+  "y": 0
+}
+
+
+### [6.13b] AllSunk - P2 spara in acqua (6,7)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,7)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 7
+}
+
+
+### [6.14a] AllSunk - P1 spara (7,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (7,1)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 7,
+  "y": 1
+}
+
+
+### [6.14b] AllSunk - P2 spara in acqua (8,7)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,7)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 7
+}
+
+
+### [6.15a] AllSunk - P1 spara (7,2) - COLPO FINALE
+# Atteso: Sparo (HTTP 200)
+# Atteso: Ultimo colpo -> GAME_FINISHED
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "x": 7,
+  "y": 2
+}
+
+
+### [6.x1] Sparo a partita gia' FINISHED
+# Atteso: Sparo (HTTP 409)
+POST {{baseUrl}}/games/{{g2Id}}/shots
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 8
+}
+
+
+### [6.x2] Short polling P1 -> FINISHED
+# Atteso: Polling P1 (HTTP 200)
+# Atteso: FINISHED e winner Alpha
+GET {{baseUrl}}/short-polling/games/{{g2Id}}/status
+Authorization: Bearer {{token1}}
+
+
+### [6.x3] Short polling P2 -> FINISHED (completa il polling e rimuove la partita)
+# Atteso: Polling P2 (HTTP 200)
+# Atteso: FINISHED e winner Alpha
+GET {{baseUrl}}/short-polling/games/{{g2Id}}/status
+Authorization: Bearer {{token2}}
+
+
+### [6.x4-P1]a GET /games/{id} dopo cancellazione (Scenario 2 P1)
+# Atteso: Partita non trovata (HTTP 404)
+GET {{baseUrl}}/games/{{g2Id}}
+Authorization: Bearer {{token1}}
+
+
+### [6.x4-P1]b GET /short-polling/games/{id}/status dopo cancellazione (Scenario 2 P1)
+# Atteso: Polling su partita cancellata (HTTP 400/404)
+GET {{baseUrl}}/short-polling/games/{{g2Id}}/status
+Authorization: Bearer {{token1}}
+
+
+### [6.x4-P2]a GET /games/{id} dopo cancellazione (Scenario 2 P2)
+# Atteso: Partita non trovata (HTTP 404)
+GET {{baseUrl}}/games/{{g2Id}}
+Authorization: Bearer {{token2}}
+
+
+### [6.x4-P2]b GET /short-polling/games/{id}/status dopo cancellazione (Scenario 2 P2)
+# Atteso: Polling su partita cancellata (HTTP 400/404)
+GET {{baseUrl}}/short-polling/games/{{g2Id}}/status
+Authorization: Bearer {{token2}}
+
+
+### [6.x5] P1 crea subito una nuova partita
+# Atteso: currentGameId libero per P1 (HTTP 201)
+# Atteso: id presente
+# @name r_g3Id
+POST {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [6.x6] P2 entra nella nuova partita
+@g3Id = {{r_g3Id.response.body.$.id}}
+# Atteso: Join (HTTP 200)
+POST {{baseUrl}}/games/{{g3Id}}/join
+Authorization: Bearer {{token2}}
+
+
+### [6.x7] Cleanup nuova partita
+# Atteso: Cleanup (HTTP 204)
+DELETE {{baseUrl}}/games/{{g3Id}}
+Authorization: Bearer {{token1}}
+

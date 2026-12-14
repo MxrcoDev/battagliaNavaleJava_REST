@@ -1,4 +1,4 @@
-package it.marcodev.dto;
+package it.marcodev.dto.responseDTO;
 
 import java.util.ArrayList;
 import java.util.Map;

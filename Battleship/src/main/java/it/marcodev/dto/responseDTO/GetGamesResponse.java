@@ -1,9 +1,9 @@
-package it.marcodev.dto;
+package it.marcodev.dto.responseDTO;
+
+import java.time.LocalDateTime;
 
 import it.marcodev.enums.GameStatus;
 import it.marcodev.models.Player;
-
-import java.time.LocalDateTime;
 
 public class GetGamesResponse {
     private int id;

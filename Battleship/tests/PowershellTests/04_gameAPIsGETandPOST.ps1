@@ -13,16 +13,71 @@ function Fail($message) {
     $script:failed++
 }
 
-function Show-Body($label, $content) {
+function Format-ApiBody($content, [switch]$Full) {
     if ($null -eq $content -or $content -eq "") {
-        Write-Host "[$label] Body: <vuoto>" -ForegroundColor DarkGray
+        return "<vuoto>"
     }
-    elseif ($content -is [string]) {
-        Write-Host "[$label] Body: $content" -ForegroundColor Gray
+
+    $obj = $null
+    $rawText = $null
+
+    if ($content -is [string]) {
+        $rawText = $content.Trim()
+        if ($rawText -eq "") { return "<vuoto>" }
+        try {
+            $obj = $rawText | ConvertFrom-Json
+        }
+        catch {
+            return $rawText
+        }
     }
     else {
-        $json = $content | ConvertTo-Json -Depth 10 -Compress
-        Write-Host "[$label] Body: $json" -ForegroundColor Gray
+        $obj = $content
+        $rawText = ($content | ConvertTo-Json -Depth 10 -Compress)
+    }
+
+    if ($null -eq $obj -or $obj -is [string] -or $obj -is [ValueType]) {
+        return "$obj"
+    }
+
+    $hasBoardFields = ($obj.PSObject.Properties.Name -contains "myBoard") -or
+                      ($obj.PSObject.Properties.Name -contains "myShots") -or
+                      ($obj.PSObject.Properties.Name -contains "opponentShots")
+
+    if ($hasBoardFields -and -not $Full) {
+        $lastHit = if ($obj.lastAction -and $obj.lastAction.lastHit) {
+            "($($obj.lastAction.lastHit.x),$($obj.lastAction.lastHit.y)) -> $($obj.lastAction.lastHit.status)"
+        }
+        else {
+            "nessuno"
+        }
+
+        return "gameId=$($obj.gameId) | status=$($obj.gameStatus) | winner=$($obj.winner) | nemiche=$($obj.enemyShipsRemained) | tue=$($obj.friendlyShipRemained) | lastHit=$lastHit"
+    }
+
+    $pretty = $obj | ConvertTo-Json -Depth 10
+    return ($pretty -split "`r?`n" | ForEach-Object { "    $_" }) -join "`n"
+}
+
+function Show-Response($label, $statusCode, $content, [switch]$Full) {
+    $formatted = Format-ApiBody $content -Full:$Full
+    if ($formatted -match "`n") {
+        Write-Host "  -> [$label] HTTP $statusCode" -ForegroundColor Gray
+        Write-Host $formatted -ForegroundColor DarkGray
+    }
+    else {
+        Write-Host "  -> [$label] HTTP $statusCode | $formatted" -ForegroundColor Gray
+    }
+}
+
+function Show-Body($label, $content, [switch]$Full) {
+    $formatted = Format-ApiBody $content -Full:$Full
+    if ($formatted -match "`n") {
+        Write-Host "  -> [$label]" -ForegroundColor Gray
+        Write-Host $formatted -ForegroundColor DarkGray
+    }
+    else {
+        Write-Host "  -> [$label] $formatted" -ForegroundColor Gray
     }
 }
 
@@ -54,7 +109,7 @@ function Get-ErrorBody($errorRecord) {
     return ""
 }
 
-function Invoke-Api($uri, $method, $headers, $body = $null) {
+function Invoke-Api($uri, $method, $headers, $body = $null, [switch]$Full) {
     $params = @{
         Uri     = $uri
         Method  = $method
@@ -67,7 +122,7 @@ function Invoke-Api($uri, $method, $headers, $body = $null) {
     }
 
     $resp = Invoke-WebRequest @params -UseBasicParsing
-    Show-Body "$method $uri (HTTP $([int]$resp.StatusCode))" $resp.Content
+    Show-Body "$method $uri (HTTP $([int]$resp.StatusCode))" $resp.Content -Full:$Full
     return $resp
 }
 
@@ -84,13 +139,13 @@ function Test-HttpError($uri, $method, $headers, $body, $expectedStatus, $descri
         }
 
         $resp = Invoke-WebRequest @params -UseBasicParsing
-        Show-Body "$description (HTTP $([int]$resp.StatusCode))" $resp.Content
+        Show-Body "$description (HTTP $([int]$resp.StatusCode))" $resp.Content -Full
         Fail "$description - Richiesta accettata (atteso HTTP $expectedStatus)"
     }
     catch {
         $status = Get-StatusCode $_
         $errBody = Get-ErrorBody $_
-        Show-Body "$description (HTTP $status)" $errBody
+        Show-Body "$description (HTTP $status)" $errBody -Full
 
         if ($status -eq $expectedStatus) {
             Pass "$description - HTTP $status"
@@ -202,8 +257,8 @@ Write-Host "`n[8] GET /games/{id} in stato IN_PROGRESS" -ForegroundColor Yellow
 
 Test-HttpError "$baseUrl/games/$gameId" "GET" $hOut $null 403 "GET in IN_PROGRESS da giocatore non in partita"
 
-$boardP1 = (Invoke-Api "$baseUrl/games/$gameId" "GET" $h1).Content | ConvertFrom-Json
-$boardP2 = (Invoke-Api "$baseUrl/games/$gameId" "GET" $h2).Content | ConvertFrom-Json
+$boardP1 = (Invoke-Api "$baseUrl/games/$gameId" "GET" $h1 -Full).Content | ConvertFrom-Json
+$boardP2 = (Invoke-Api "$baseUrl/games/$gameId" "GET" $h2 -Full).Content | ConvertFrom-Json
 
 if ($boardP1.myShips.CARRIER.Count -eq 5 -and $boardP1.myShots.Count -eq 0 -and
     $boardP2.myShips.DESTROYER.Count -eq 2 -and $boardP2.myShots.Count -eq 0) {

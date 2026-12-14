@@ -1,0 +1,830 @@
+# 05 - TEST CICLO DI VITA PARTITE: chiusura brusca e AllSunk (da 05_MatchTest.ps1)
+# Per VS Code con l'estensione REST Client (humao.rest-client).
+#
+# COME SI USA: vai dall'alto verso il basso e clicca "Send Request" su ogni richiesta, in ordine
+# (REST Client non ha un "esegui tutto"). Le variabili con @ (token, id partita...) si riempiono da sole
+# con le risposte delle richieste gia' inviate: se ne mandi una fuori ordine vedrai "... is not found".
+# Sopra ogni richiesta, le righe "# Atteso:" dicono cosa deve rispondere l'API (sono i PASS/FAIL dello .ps1).
+# Il file e' autonomo: crea i propri giocatori e le proprie partite.
+
+@baseUrl = http://localhost:8080/Battleship/api
+
+### ================ SCENARIO A: partita bruscamente terminata (DELETE durante IN_PROGRESS) ================
+
+### [A.1a] Crea AbruptP1
+# Atteso: uuid restituito
+# @name r_aToken1
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "AbruptP1"
+}
+
+
+### [A.1b] Crea AbruptP2
+@aToken1 = {{r_aToken1.response.body.$.uuid}}
+# Atteso: uuid restituito
+# @name r_aToken2
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "AbruptP2"
+}
+
+
+### [A.2] Crea partita Scenario A
+@aToken2 = {{r_aToken2.response.body.$.uuid}}
+# Atteso: Partita creata (HTTP 201)
+# Atteso: ID partita > 0
+# @name r_gameAId
+POST {{baseUrl}}/games
+Authorization: Bearer {{aToken1}}
+
+
+### [A.3] AbruptP2 entra in partita A
+@gameAId = {{r_gameAId.response.body.$.id}}
+# Atteso: Join (HTTP 200)
+POST {{baseUrl}}/games/{{gameAId}}/join
+Authorization: Bearer {{aToken2}}
+
+
+### [A.4a] Piazza flotta AbruptP1
+# Atteso: Piazzamento navi (HTTP 201)
+POST {{baseUrl}}/games/{{gameAId}}/ships
+Authorization: Bearer {{aToken1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [A.4b] Piazza flotta AbruptP2
+# Atteso: Piazzamento navi (HTTP 201)
+POST {{baseUrl}}/games/{{gameAId}}/ships
+Authorization: Bearer {{aToken2}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "VERTICAL",
+      "x": 1,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "VERTICAL",
+      "x": 3,
+      "y": 0
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "VERTICAL",
+      "x": 5,
+      "y": 0
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "VERTICAL",
+      "x": 7,
+      "y": 0
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "VERTICAL",
+      "x": 9,
+      "y": 0
+    }
+  ]
+}
+
+
+### [A.5a] Scenario A - Tiro P1 (0,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (0,0)
+POST {{baseUrl}}/games/{{gameAId}}/shots
+Authorization: Bearer {{aToken1}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [A.5b] Scenario A - Tiro P2 (0,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (0,0)
+POST {{baseUrl}}/games/{{gameAId}}/shots
+Authorization: Bearer {{aToken2}}
+Content-Type: application/json
+
+{
+  "x": 0,
+  "y": 0
+}
+
+
+### [A.6] DELETE /games/{id} - Chiusura brusca da parte di P1
+# Atteso: Chiusura brusca partita (HTTP 204)
+DELETE {{baseUrl}}/games/{{gameAId}}
+Authorization: Bearer {{aToken1}}
+
+
+### [A.7P1]a GET /games/{id} dopo cancellazione (Scenario A - P1)
+# Atteso: Partita non trovata (HTTP 404)
+GET {{baseUrl}}/games/{{gameAId}}
+Authorization: Bearer {{aToken1}}
+
+
+### [A.7P1]b GET /short-polling/games/{id}/status dopo cancellazione (Scenario A - P1)
+# Atteso: Polling su partita cancellata (HTTP 400/404)
+GET {{baseUrl}}/short-polling/games/{{gameAId}}/status
+Authorization: Bearer {{aToken1}}
+
+
+### [A.7P2]a GET /games/{id} dopo cancellazione (Scenario A - P2)
+# Atteso: Partita non trovata (HTTP 404)
+GET {{baseUrl}}/games/{{gameAId}}
+Authorization: Bearer {{aToken2}}
+
+
+### [A.7P2]b GET /short-polling/games/{id}/status dopo cancellazione (Scenario A - P2)
+# Atteso: Polling su partita cancellata (HTTP 400/404)
+GET {{baseUrl}}/short-polling/games/{{gameAId}}/status
+Authorization: Bearer {{aToken2}}
+
+
+### [A.8] POST /games - AbruptP1 e' di nuovo libero
+# Atteso: currentGameId liberato per AbruptP1 (HTTP 201)
+# @name r_newGameAId
+POST {{baseUrl}}/games
+Authorization: Bearer {{aToken1}}
+
+
+### [A.9] Pulizia nuova partita A
+@newGameAId = {{r_newGameAId.response.body.$.id}}
+# Atteso: Pulizia (HTTP 204)
+DELETE {{baseUrl}}/games/{{newGameAId}}
+Authorization: Bearer {{aToken1}}
+
+
+### ================ SCENARIO B: AllSunk + short polling + rimozione automatica ================
+
+### [B.1a] Crea SinkerP1
+# Atteso: uuid restituito
+# @name r_bToken1
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "SinkerP1"
+}
+
+
+### [B.1b] Crea SinkerP2
+@bToken1 = {{r_bToken1.response.body.$.uuid}}
+# Atteso: uuid restituito
+# @name r_bToken2
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "SinkerP2"
+}
+
+
+### [B.2] Crea partita Scenario B
+@bToken2 = {{r_bToken2.response.body.$.uuid}}
+# Atteso: Partita creata (HTTP 201)
+# Atteso: ID partita > 0
+# @name r_gameBId
+POST {{baseUrl}}/games
+Authorization: Bearer {{bToken1}}
+
+
+### [B.3] SinkerP2 entra in partita B
+@gameBId = {{r_gameBId.response.body.$.id}}
+# Atteso: Join (HTTP 200)
+POST {{baseUrl}}/games/{{gameBId}}/join
+Authorization: Bearer {{bToken2}}
+
+
+### [B.4a] Piazza flotta SinkerP1
+# Atteso: Piazzamento navi (HTTP 201)
+POST {{baseUrl}}/games/{{gameBId}}/ships
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [B.4b] Piazza flotta SinkerP2
+# Atteso: Piazzamento navi (HTTP 201)
+POST {{baseUrl}}/games/{{gameBId}}/ships
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "VERTICAL",
+      "x": 1,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "VERTICAL",
+      "x": 3,
+      "y": 0
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "VERTICAL",
+      "x": 5,
+      "y": 0
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "VERTICAL",
+      "x": 7,
+      "y": 0
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "VERTICAL",
+      "x": 9,
+      "y": 0
+    }
+  ]
+}
+
+
+### [B.5.01a] Scenario B - P1 spara (1,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (1,0)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 0
+}
+
+
+### [B.5.01b] Scenario B - P2 spara in acqua (6,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,0)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 0
+}
+
+
+### [B.5.02a] Scenario B - P1 spara (1,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (1,1)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 1
+}
+
+
+### [B.5.02b] Scenario B - P2 spara in acqua (8,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,0)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 0
+}
+
+
+### [B.5.03a] Scenario B - P1 spara (1,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (1,2)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 2
+}
+
+
+### [B.5.03b] Scenario B - P2 spara in acqua (6,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,1)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 1
+}
+
+
+### [B.5.04a] Scenario B - P1 spara (1,3)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (1,3)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 3
+}
+
+
+### [B.5.04b] Scenario B - P2 spara in acqua (8,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,1)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 1
+}
+
+
+### [B.5.05a] Scenario B - P1 spara (1,4)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito SUNK in (1,4)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 1,
+  "y": 4
+}
+
+
+### [B.5.05b] Scenario B - P2 spara in acqua (6,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,2)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 2
+}
+
+
+### [B.5.06a] Scenario B - P1 spara (3,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (3,0)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 3,
+  "y": 0
+}
+
+
+### [B.5.06b] Scenario B - P2 spara in acqua (8,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,2)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 2
+}
+
+
+### [B.5.07a] Scenario B - P1 spara (3,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (3,1)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 3,
+  "y": 1
+}
+
+
+### [B.5.07b] Scenario B - P2 spara in acqua (6,3)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,3)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 3
+}
+
+
+### [B.5.08a] Scenario B - P1 spara (3,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (3,2)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 3,
+  "y": 2
+}
+
+
+### [B.5.08b] Scenario B - P2 spara in acqua (8,3)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,3)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 3
+}
+
+
+### [B.5.09a] Scenario B - P1 spara (3,3)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito SUNK in (3,3)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 3,
+  "y": 3
+}
+
+
+### [B.5.09b] Scenario B - P2 spara in acqua (6,4)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,4)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 4
+}
+
+
+### [B.5.10a] Scenario B - P1 spara (5,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (5,0)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 5,
+  "y": 0
+}
+
+
+### [B.5.10b] Scenario B - P2 spara in acqua (8,4)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,4)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 4
+}
+
+
+### [B.5.11a] Scenario B - P1 spara (5,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (5,1)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 5,
+  "y": 1
+}
+
+
+### [B.5.11b] Scenario B - P2 spara in acqua (6,5)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,5)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 5
+}
+
+
+### [B.5.12a] Scenario B - P1 spara (5,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito SUNK in (5,2)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 5,
+  "y": 2
+}
+
+
+### [B.5.12b] Scenario B - P2 spara in acqua (8,5)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,5)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 5
+}
+
+
+### [B.5.13a] Scenario B - P1 spara (7,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (7,0)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 7,
+  "y": 0
+}
+
+
+### [B.5.13b] Scenario B - P2 spara in acqua (6,6)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,6)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 6
+}
+
+
+### [B.5.14a] Scenario B - P1 spara (7,1)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (7,1)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 7,
+  "y": 1
+}
+
+
+### [B.5.14b] Scenario B - P2 spara in acqua (8,6)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,6)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 6
+}
+
+
+### [B.5.15a] Scenario B - P1 spara (7,2)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito SUNK in (7,2)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 7,
+  "y": 2
+}
+
+
+### [B.5.15b] Scenario B - P2 spara in acqua (6,7)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (6,7)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 6,
+  "y": 7
+}
+
+
+### [B.5.16a] Scenario B - P1 spara (9,0)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito HIT in (9,0)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 9,
+  "y": 0
+}
+
+
+### [B.5.16b] Scenario B - P2 spara in acqua (8,7)
+# Atteso: Sparo (HTTP 200)
+# Atteso: Esito MISS in (8,7)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken2}}
+Content-Type: application/json
+
+{
+  "x": 8,
+  "y": 7
+}
+
+
+### [B.5.17a] Scenario B - P1 spara (9,1) - COLPO FINALE
+# Atteso: Sparo (HTTP 200)
+# Atteso: Ultimo colpo -> GAME_FINISHED
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 9,
+  "y": 1
+}
+
+
+### [B.6] Short polling P1 dopo il colpo vincente
+# P1 ha chiamato endGame: la partita e' FINISHED ma P2 non l'ha ancora vista.
+# Atteso: Polling P1 (HTTP 200)
+# Atteso: gameStatus = FINISHED
+GET {{baseUrl}}/short-polling/games/{{gameBId}}/status
+Authorization: Bearer {{bToken1}}
+
+
+### [B.7] Short polling P2 - legge FINISHED e fa scattare la rimozione
+# Atteso: Polling P2 (HTTP 200)
+# Atteso: gameStatus = FINISHED
+GET {{baseUrl}}/short-polling/games/{{gameBId}}/status
+Authorization: Bearer {{bToken2}}
+
+
+### [B.8P1]a GET /games/{id} dopo cancellazione (Scenario B - P1)
+# Atteso: Partita non trovata (HTTP 404)
+GET {{baseUrl}}/games/{{gameBId}}
+Authorization: Bearer {{bToken1}}
+
+
+### [B.8P1]b GET /short-polling/games/{id}/status dopo cancellazione (Scenario B - P1)
+# Atteso: Polling su partita cancellata (HTTP 400/404)
+GET {{baseUrl}}/short-polling/games/{{gameBId}}/status
+Authorization: Bearer {{bToken1}}
+
+
+### [B.8P2]a GET /games/{id} dopo cancellazione (Scenario B - P2)
+# Atteso: Partita non trovata (HTTP 404)
+GET {{baseUrl}}/games/{{gameBId}}
+Authorization: Bearer {{bToken2}}
+
+
+### [B.8P2]b GET /short-polling/games/{id}/status dopo cancellazione (Scenario B - P2)
+# Atteso: Polling su partita cancellata (HTTP 400/404)
+GET {{baseUrl}}/short-polling/games/{{gameBId}}/status
+Authorization: Bearer {{bToken2}}
+
+
+### [B.9] POST /shots dopo chiusura e rimozione partita
+# Atteso: Sparo dopo la rimozione (HTTP 404/409)
+POST {{baseUrl}}/games/{{gameBId}}/shots
+Authorization: Bearer {{bToken1}}
+Content-Type: application/json
+
+{
+  "x": 2,
+  "y": 2
+}
+
+
+### [B.10a] SinkerP1 crea una nuova partita dopo AllSunk
+# Atteso: currentGameId liberato per SinkerP1 (HTTP 201)
+# @name r_newGameBId
+POST {{baseUrl}}/games
+Authorization: Bearer {{bToken1}}
+
+
+### [B.10b] SinkerP2 entra nella nuova partita
+@newGameBId = {{r_newGameBId.response.body.$.id}}
+# Atteso: currentGameId liberato anche per SinkerP2 (HTTP 200)
+POST {{baseUrl}}/games/{{newGameBId}}/join
+Authorization: Bearer {{bToken2}}
+
+
+### [B.10c] Pulizia nuova partita B
+# Atteso: Pulizia (HTTP 204)
+DELETE {{baseUrl}}/games/{{newGameBId}}
+Authorization: Bearer {{bToken1}}
+

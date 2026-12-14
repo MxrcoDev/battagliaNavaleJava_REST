@@ -1,0 +1,140 @@
+# 03 - BATTLESHIP REST TEST (da 03_gameApis.ps1)
+# Per VS Code con l'estensione REST Client (humao.rest-client).
+#
+# COME SI USA: vai dall'alto verso il basso e clicca "Send Request" su ogni richiesta, in ordine
+# (REST Client non ha un "esegui tutto"). Le variabili con @ (token, id partita...) si riempiono da sole
+# con le risposte delle richieste gia' inviate: se ne mandi una fuori ordine vedrai "... is not found".
+# Sopra ogni richiesta, le righe "# Atteso:" dicono cosa deve rispondere l'API (sono i PASS/FAIL dello .ps1).
+# Il file e' autonomo: crea i propri giocatori e le proprie partite.
+
+@baseUrl = http://localhost:8080/Battleship/api
+
+### [1] POST /players - Registrazione Player 1
+# Atteso: uuid restituito
+# @name r_token1
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "GameTester1"
+}
+
+
+### [2] GET /players/me
+@token1 = {{r_token1.response.body.$.uuid}}
+# Atteso: GET /players/me (HTTP 200)
+# Atteso: Identita' Player 1 verificata
+GET {{baseUrl}}/players/me
+Authorization: Bearer {{token1}}
+
+
+### [3] POST /games - Creazione partita
+# Atteso: Partita creata (HTTP 201)
+# Atteso: ID partita valido
+# Atteso: DTO iniziale corretto (players[0] = Player 1, players[1] vuoto)
+# Atteso: UUID non esposto
+# @name r_gameId
+POST {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [4] GET /games - Recupero partite
+@gameId = {{r_gameId.response.body.$.id}}
+# Atteso: Partita presente nella lista
+# Atteso: Lista non vuota
+GET {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [5] POST /players - Registrazione Player 2
+# Atteso: uuid restituito
+# Atteso: token diverso da Player 1
+# @name r_token2
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "GameTester2"
+}
+
+
+### [6] POST /games/{id}/join - Join Player 2
+@token2 = {{r_token2.response.body.$.uuid}}
+# Atteso: Player 2 entrato nella partita (HTTP 200)
+POST {{baseUrl}}/games/{{gameId}}/join
+Authorization: Bearer {{token2}}
+
+
+### [7] GET /games - Verifica secondo giocatore
+# Atteso: Entrambi i giocatori presenti nel DTO
+# Atteso: Stato partita READY
+GET {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [8] POST /games - Player 1 gia' impegnato
+# Atteso: Creazione seconda partita (HTTP 409)
+POST {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [9] POST /games/{id}/join - Player 2 gia' in partita
+# Atteso: Secondo join (HTTP 409)
+POST {{baseUrl}}/games/{{gameId}}/join
+Authorization: Bearer {{token2}}
+
+
+### [10] POST /games/2147483647/join - Partita inesistente
+# Atteso: Join partita inesistente (HTTP 404)
+POST {{baseUrl}}/games/2147483647/join
+Authorization: Bearer {{token2}}
+
+
+### [11a] GET /games - Token assente
+# Atteso: GET senza token (HTTP 401)
+GET {{baseUrl}}/games
+
+
+### [11b] POST /games - Token assente
+# Atteso: POST senza token (HTTP 401)
+POST {{baseUrl}}/games
+
+
+### [12a] GET /games - Token errato
+# Atteso: GET token errato (HTTP 401)
+GET {{baseUrl}}/games
+Authorization: Bearer token-sbagliato
+
+
+### [12b] POST /games - Token errato
+# Atteso: POST token errato (HTTP 401)
+POST {{baseUrl}}/games
+Authorization: Bearer token-sbagliato
+
+
+### [13] DELETE /games/{id}
+# Atteso: Partita eliminata (HTTP 204)
+DELETE {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{token1}}
+
+
+### [14] GET /games - Verifica eliminazione
+# Atteso: Partita non piu' presente
+GET {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [15] POST /games - Verifica liberazione Player 1
+# Atteso: Player 1 nuovamente disponibile (HTTP 201)
+# Atteso: ID partita valido
+# @name r_secondGameId
+POST {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [16] CLEANUP - Eliminazione partita di test
+@secondGameId = {{r_secondGameId.response.body.$.id}}
+# Atteso: Partita temporanea eliminata (HTTP 204)
+DELETE {{baseUrl}}/games/{{secondGameId}}
+Authorization: Bearer {{token1}}
+

@@ -1,4 +1,4 @@
-package it.marcodev.dto;
+package it.marcodev.dto.requestDTO;
 
 public class CreateShipPlacementRequest
 {

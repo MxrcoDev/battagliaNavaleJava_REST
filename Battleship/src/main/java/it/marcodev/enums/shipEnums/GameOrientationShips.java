@@ -1,4 +1,4 @@
-package it.marcodev.enums;
+package it.marcodev.enums.shipEnums;
 
 public enum GameOrientationShips
 {

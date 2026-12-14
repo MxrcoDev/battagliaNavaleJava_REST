@@ -3,14 +3,14 @@ package it.marcodev.services;
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
 
-import it.marcodev.dto.CreateShipPlacementRequest;
-import it.marcodev.dto.CreateShipRequest;
-import it.marcodev.dto.GetBoardResponse;
-import it.marcodev.dto.GetGamesResponse;
-import it.marcodev.dto.GetHitResponse;
-import it.marcodev.enums.GameOrientationShips;
+import it.marcodev.dto.requestDTO.CreateShipPlacementRequest;
+import it.marcodev.dto.requestDTO.CreateShipRequest;
+import it.marcodev.dto.responseDTO.GetBoardResponse;
+import it.marcodev.dto.responseDTO.GetGamesResponse;
+import it.marcodev.dto.responseDTO.GetHitResponse;
 import it.marcodev.enums.GameResult;
-import it.marcodev.enums.GameShips;
+import it.marcodev.enums.shipEnums.GameOrientationShips;
+import it.marcodev.enums.shipEnums.GameShips;
 import it.marcodev.game.GameManager;
 import it.marcodev.models.Game;
 import it.marcodev.models.Hit;
@@ -38,22 +38,37 @@ public class GameService {
         return game;
     }
 
+
+    //NOTARE BENE, se in futuro verrà modificato
+    //o eliminato lo short polling(per esempio con il rimpiazzo con l'SSE JAKARTA)
+    //con i messaggi in contemporanea a più utenti basterà
+    //chiamare removeFinishedGame se la partita finisce
+    //altrimenti deleteGame
     public synchronized boolean deleteGame(int id, Player p) {
-        Game game = games.get(id);
-        if(game != null &&
-                (game.getP1().getUuid().equals(p.getUuid()) ||
-                (game.getP2() != null && game.getP2().getUuid().equals(p.getUuid())))) {
-            game.getP1().setCurrentGame(0);
-
-            if (game.getP2() != null) {
-                game.getP2().setCurrentGame(0);
-            }
-
-            games.remove(id);
-            return true;
-        }
-
+    Game game = games.get(id);
+    if (game != null && p != null &&
+            (game.getP1().getUuid().equals(p.getUuid()) ||
+            (game.getP2() != null && game.getP2().getUuid().equals(p.getUuid())))) 
+                return removeGameInternal(id, game);
+    
         return false;
+    }
+
+    private synchronized boolean removeGameInternal(int id, Game game)
+    {
+        if (game.getP1() != null && game.getP1().getCurrentGameId() == game.getId()) 
+                game.getP1().setCurrentGame(0);
+        
+        if (game.getP2() != null && game.getP2().getCurrentGameId() == game.getId()) 
+                game.getP2().setCurrentGame(0);
+        
+        return games.remove(id, game);
+    }
+
+    public synchronized void removeFinishedGame(Game game)
+    {
+        if (game != null)
+            removeGameInternal(game.getId(), game);
     }
 
     public synchronized ArrayList<GetGamesResponse> getGames() {

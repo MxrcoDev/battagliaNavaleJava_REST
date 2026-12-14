@@ -3,7 +3,7 @@ package it.marcodev.filters;
 import java.util.EnumSet;
 import java.util.Set;
 
-import it.marcodev.enums.GameShips;
+import it.marcodev.enums.shipEnums.GameShips;
 import it.marcodev.models.Hit;
 import it.marcodev.models.Ship;
 

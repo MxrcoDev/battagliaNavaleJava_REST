@@ -1,0 +1,421 @@
+# 04 - GET /games/{id} e POST /games/{id}/ships (da 04_gameAPIsGETandPOST.ps1)
+# Per VS Code con l'estensione REST Client (humao.rest-client).
+#
+# COME SI USA: vai dall'alto verso il basso e clicca "Send Request" su ogni richiesta, in ordine
+# (REST Client non ha un "esegui tutto"). Le variabili con @ (token, id partita...) si riempiono da sole
+# con le risposte delle richieste gia' inviate: se ne mandi una fuori ordine vedrai "... is not found".
+# Sopra ogni richiesta, le righe "# Atteso:" dicono cosa deve rispondere l'API (sono i PASS/FAIL dello .ps1).
+# Il file e' autonomo: crea i propri giocatori e le proprie partite.
+
+@baseUrl = http://localhost:8080/Battleship/api
+
+### [1a] Setup - Player 1
+# Atteso: uuid restituito
+# @name r_token1
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "ShipsP1"
+}
+
+
+### [1b] Setup - Player 2
+@token1 = {{r_token1.response.body.$.uuid}}
+# Atteso: uuid restituito
+# @name r_token2
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "ShipsP2"
+}
+
+
+### [1c] Setup - Outsider
+@token2 = {{r_token2.response.body.$.uuid}}
+# Atteso: uuid restituito
+# @name r_tokenOut
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "ShipsOutsider"
+}
+
+
+### [1d] Setup - Player 1 crea la partita
+@tokenOut = {{r_tokenOut.response.body.$.uuid}}
+# Atteso: Partita creata (HTTP 201)
+# Atteso: ID partita > 0
+# @name r_gameId
+POST {{baseUrl}}/games
+Authorization: Bearer {{token1}}
+
+
+### [2a] GET /games/{id} - Partita inesistente
+@gameId = {{r_gameId.response.body.$.id}}
+# Atteso: GET partita inesistente (HTTP 404)
+GET {{baseUrl}}/games/2147483647
+Authorization: Bearer {{token1}}
+
+
+### [2b] GET /games/{id} - Estraneo
+# Atteso: GET da giocatore non in partita (HTTP 403)
+GET {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{tokenOut}}
+
+
+### [3a] GET /games/{id} - Stato WAITING
+# Atteso: GET in WAITING (HTTP 200)
+# Atteso: Stato = WAITING
+GET {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{token1}}
+
+
+### [3b] POST /ships - In WAITING
+# Atteso: Piazzamento navi (HTTP 409)
+POST {{baseUrl}}/games/{{gameId}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [4a] Join Player 2
+# Atteso: Join (HTTP 200)
+POST {{baseUrl}}/games/{{gameId}}/join
+Authorization: Bearer {{token2}}
+
+
+### [4b] GET /games/{id} - Estraneo in READY
+# Atteso: GET in READY da estraneo (HTTP 403)
+GET {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{tokenOut}}
+
+
+### [4c] GET /games/{id} - Stato READY
+# Atteso: GET in READY (HTTP 200)
+# Atteso: Stato = READY
+GET {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{token2}}
+
+
+### [5a] POST /ships - Partita inesistente
+# Atteso: Piazzamento navi (HTTP 404)
+POST {{baseUrl}}/games/2147483647/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [5b] POST /ships - Estraneo
+# Atteso: Piazzamento navi (HTTP 403)
+POST {{baseUrl}}/games/{{gameId}}/ships
+Authorization: Bearer {{tokenOut}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [6a] POST /ships - Piazzamento valido Player 1
+# Atteso: Piazzamento navi (HTTP 201)
+# Atteso: SHIPS_PLACED
+POST {{baseUrl}}/games/{{gameId}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [6b] GET /games/{id} - Ancora READY finche' P2 non piazza
+# Atteso: Stato = READY
+GET {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{token1}}
+
+
+### [6c] POST /ships - Secondo invio di P1 (SHIPS_ALREADY_PLACED)
+# Atteso: Piazzamento navi (HTTP 403)
+POST {{baseUrl}}/games/{{gameId}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [7a] POST /ships - Piazzamento valido Player 2 (-> IN_PROGRESS)
+# Atteso: Piazzamento navi (HTTP 201)
+# Atteso: SHIPS_PLACED
+POST {{baseUrl}}/games/{{gameId}}/ships
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "VERTICAL",
+      "x": 1,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "VERTICAL",
+      "x": 3,
+      "y": 0
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "VERTICAL",
+      "x": 5,
+      "y": 0
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "VERTICAL",
+      "x": 7,
+      "y": 0
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "VERTICAL",
+      "x": 9,
+      "y": 0
+    }
+  ]
+}
+
+
+### [7b] POST /ships - Con partita gia' IN_PROGRESS
+# Atteso: Piazzamento navi (HTTP 409)
+POST {{baseUrl}}/games/{{gameId}}/ships
+Authorization: Bearer {{token1}}
+Content-Type: application/json
+
+{
+  "ships": [
+    {
+      "type": "CARRIER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "BATTLESHIP",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 2
+    },
+    {
+      "type": "CRUISER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 4
+    },
+    {
+      "type": "SUBMARINE",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 6
+    },
+    {
+      "type": "DESTROYER",
+      "orientation": "HORIZONTAL",
+      "x": 0,
+      "y": 8
+    }
+  ]
+}
+
+
+### [8a] GET /games/{id} - Estraneo in IN_PROGRESS
+# Atteso: GET in IN_PROGRESS da estraneo (HTTP 403)
+GET {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{tokenOut}}
+
+
+### [8b] GET /games/{id} - Situazione di Player 1
+# Atteso: GET situazione P1 (HTTP 200)
+# Atteso: P1: CARRIER di 5 celle e nessun colpo
+GET {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{token1}}
+
+
+### [8c] GET /games/{id} - Situazione di Player 2
+# Atteso: GET situazione P2 (HTTP 200)
+# Atteso: P2: DESTROYER di 2 celle e nessun colpo
+GET {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{token2}}
+
+
+### [9] CLEANUP
+# Atteso: Partita di test eliminata (HTTP 204)
+DELETE {{baseUrl}}/games/{{gameId}}
+Authorization: Bearer {{token1}}
+

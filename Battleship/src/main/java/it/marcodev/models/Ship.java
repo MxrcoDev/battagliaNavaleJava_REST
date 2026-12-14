@@ -3,8 +3,8 @@ package it.marcodev.models;
 import java.util.Arrays;
 
 import it.marcodev.enums.GameCellStatus;
-import it.marcodev.enums.GameOrientationShips;
-import it.marcodev.enums.GameShips;
+import it.marcodev.enums.shipEnums.GameOrientationShips;
+import it.marcodev.enums.shipEnums.GameShips;
 
 public class Ship
 {

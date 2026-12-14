@@ -1,15 +1,14 @@
-
 package it.marcodev.resources;
 
 import java.util.ArrayList;
 
-import it.marcodev.dto.CreateHitRequest;
-import it.marcodev.dto.CreateShipPlacementRequest;
-import it.marcodev.dto.GetGamesResponse;
+import it.marcodev.dto.requestDTO.CreateHitRequest;
+import it.marcodev.dto.requestDTO.CreateShipPlacementRequest;
+import it.marcodev.dto.responseDTO.GetGamesResponse;
 import it.marcodev.enums.GameResult;
 import it.marcodev.enums.GameStatus;
-import it.marcodev.enums.PlacementResult;
-import it.marcodev.enums.ShotResult;
+import it.marcodev.enums.gameManagerEnums.PlacementResult;
+import it.marcodev.enums.gameManagerEnums.ShotResult;
 import it.marcodev.filters.Auth;
 import it.marcodev.models.Game;
 import it.marcodev.models.Hit;
@@ -102,6 +101,8 @@ public class GameResource {
         return Response.noContent().build();
     }
 
+    //ottiene le informazioni principali della partita
+    //se finita il secondo player chiude in sicurezza la partita
     @GET
     @Path("/{gameId}")
     public Response getSituationGame(@PathParam("gameId") int gameId)
@@ -117,15 +118,26 @@ public class GameResource {
             return Response.status(Response.Status.FORBIDDEN)
                            .entity(PlacementResult.ACCESS_FORBIDDEN).build();
 
-        //TODO vedere se non è più in progress(quindi finita, il player rieceve GAME_FINISHED)
-        if(game.getStatus() != GameStatus.IN_PROGRESS)
-            return Response.status(Response.Status.OK)
-                           .entity(game.getStatus().toString()).build();
+        if (game.getStatus() != GameStatus.IN_PROGRESS)
+        {
+            GameStatus currentStatus = game.getStatus();
+            Response response = Response.status(Response.Status.OK)
+                                        .entity(currentStatus.toString()).build();
+
+            if (currentStatus == GameStatus.FINISHED) {
+                if (game.bothPlayerFinished(player.getUuid())) {
+                    gameService.removeFinishedGame(game);
+                }
+            }
+
+            return response;
+        }
 
         return Response.status(Response.Status.OK)
                        .entity(gameService.boardToDTO(game.getGameManager(), player.getUuid())).build();
     }
 
+    //permette di posizionare le navi
     @POST
     @Path("/{gameId}/ships")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -167,9 +179,10 @@ public class GameResource {
                 Response.status(Response.Status.CREATED)
                         .entity(PlacementResult.SHIPS_PLACED).build();
 
-        };        
+        };
     }
 
+    //inserimento del colpo
     @POST
     @Path("/{gameId}/shots")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -213,9 +226,17 @@ public class GameResource {
                 Response.status(Response.Status.FORBIDDEN)
                         .entity(result).build();
 
-            case GAME_FINISHED ->
-                Response.status(Response.Status.GONE)
+            case GAME_FINISHED -> {
+
+                String winner = game.getGameManager().getWinnerUuid();
+
+                if (player.getUuid().equals(winner))
+                    game.endGame(player);
+                
+                yield Response.status(Response.Status.OK)
                         .entity(result).build();
+
+            }
             
             case ACCEPTABLE_SHOT ->
                 Response.status(Response.Status.OK)

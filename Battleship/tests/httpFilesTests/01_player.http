@@ -1,0 +1,44 @@
+# 01 - PLAYER TEST (da 01_player.ps1)
+# Per VS Code con l'estensione REST Client (humao.rest-client).
+#
+# COME SI USA: vai dall'alto verso il basso e clicca "Send Request" su ogni richiesta, in ordine
+# (REST Client non ha un "esegui tutto"). Le variabili con @ (token, id partita...) si riempiono da sole
+# con le risposte delle richieste gia' inviate: se ne mandi una fuori ordine vedrai "... is not found".
+# Sopra ogni richiesta, le righe "# Atteso:" dicono cosa deve rispondere l'API (sono i PASS/FAIL dello .ps1).
+# Il file e' autonomo: crea i propri giocatori e le proprie partite.
+
+@baseUrl = http://localhost:8080/Battleship/api
+
+### [1] POST /players - Registrazione
+# Atteso: uuid restituito
+# @name r_token
+POST {{baseUrl}}/players
+Content-Type: application/json
+
+{
+  "username": "MarcoTest"
+}
+
+
+### [2] GET /players/me - Token valido
+# Atteso: Player recuperato (HTTP 200)
+# Atteso: username corretto
+# Eseguire prima [1]: il token viene letto dalla risposta POST
+GET {{baseUrl}}/players/me
+Authorization: Bearer {{r_token.response.body.$.uuid}}
+
+
+### [3] GET /players/me - Senza token
+# Atteso: Senza token (HTTP 401)
+GET {{baseUrl}}/players/me
+
+
+### [4] GET /players/me - Token errato
+# Atteso: Token errato (HTTP 401)
+GET {{baseUrl}}/players/me
+Authorization: Bearer token-sbagliato
+
+
+### [5] Verifica CSV
+# Non traducibile in HTTP: lo script originale controllava il file
+# %USERPROFILE%\battleship-data\players.csv (file system, non API). Resta solo in 01_player.ps1.

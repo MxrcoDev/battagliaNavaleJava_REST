@@ -6,8 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import it.marcodev.enums.GameCellStatus;
-import it.marcodev.enums.PlacementResult;
-import it.marcodev.enums.ShotResult;
+import it.marcodev.enums.gameManagerEnums.PlacementResult;
+import it.marcodev.enums.gameManagerEnums.ShotResult;
 import it.marcodev.filters.BoardValidation;
 import it.marcodev.models.Board;
 import it.marcodev.models.Hit;
@@ -26,6 +26,12 @@ public class GameManager
 
     private String turnUuid;    
     private String winnerUuid;
+
+    //ultimo colpo sparato nella partita (di chiunque), serve allo short polling
+    private String lastShooterUuid;
+    private Hit lastShot;
+
+    public synchronized String getTurnUuid(){return turnUuid;}
 
     public GameManager(String p1Uuid, String p2Uuid)
     {
@@ -94,11 +100,20 @@ public class GameManager
         
         fired.add(saved);
 
-        //TODO fare in futuro il cambio di stato a GAME_FINISHED
+        lastShooterUuid = uuid;
+        lastShot = saved;
+
         if(allSunk(target))
+        {
             winnerUuid = uuid;
-        else
+            return ShotResult.GAME_FINISHED;
+        }else{
+
             turnUuid = opponentOf(uuid);
+
+        }
+
+            
 
         return ShotResult.ACCEPTABLE_SHOT;
     }
@@ -136,16 +151,65 @@ public class GameManager
         return fired == null ? new ArrayList<>() : new ArrayList<>(fired);
     }
 
+    //---- short polling ----
+
+    //"Fotografia" della partita dal punto di vista di un player. E' immutabile e contiene
+    //ancora gli uuid: la conversione in username e' compito del ShortPollingService.
+    public record Snapshot(
+        String turnUuid,
+        String winnerUuid,
+        String lastShooterUuid,
+        Hit lastShot,
+        ArrayList<Hit> myShots,
+        ArrayList<Hit> opponentShots,
+        Map<String, GameCellStatus[]> myShips,
+        int myShipsAlive,
+        int enemyShipsAlive
+    ) {}
+
+    //Tutto letto sotto un solo lock: il risultato e' coerente anche se arriva un colpo a meta'
+    public synchronized Snapshot snapshot(String uuid)
+    {
+        String opponent = opponentOf(uuid);
+
+        Hit last = null;
+        if (lastShot != null)
+        {
+            last = new Hit(lastShot.getX(), lastShot.getY());
+            last.setStatus(lastShot.getStatus());   //copia: l'originale resta interno
+        }
+
+        return new Snapshot(
+            turnUuid, winnerUuid, lastShooterUuid, last,
+            getMyShots(uuid), getMyShots(opponent), getMyShips(uuid),
+            aliveShips(uuid), aliveShips(opponent));
+    }
+
+    //navi non ancora affondate di un player (0 se non ha ancora piazzato la flotta)
+    private int aliveShips(String uuid)
+    {
+        Board board = boardPlayers.get(uuid);
+        if (board == null)
+            return 0;
+
+        int alive = 0;
+        for (Ship ship : board.getShipsPlayer())
+            if (!ship.isSunk())
+                alive++;
+
+        return alive;
+    }
+
     //---- controlli durante la partita ----
+
+    public String opponentOf(String uuid)
+    {
+        return p1Uuid.equals(uuid) ? p2Uuid : p1Uuid;
+    }
 
     private boolean isPlayer(String uuid)
     {
         return p1Uuid.equals(uuid) || p2Uuid.equals(uuid);
-    }
-
-    private String opponentOf(String uuid)
-    {
-        return p1Uuid.equals(uuid) ? p2Uuid : p1Uuid;
     }
 
     //il colpo e' dentro la griglia?
